@@ -169,3 +169,35 @@ footer {
     color: #888;
     font-size: 12px;
 }
+
+/* ---------- Hint + full-view mode ---------- */
+
+#hint {
+    position: fixed;
+    top: 36px;
+    left: 15px;
+    z-index: 5;
+    max-width: min(520px, 70vw);
+    color: #8f82cc;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    line-height: 1.6;
+    pointer-events: none;
+}
+
+.content {
+    transition: opacity 0.6s ease, visibility 0.6s;
+}
+
+body.clean {
+    overflow: hidden;
+}
+
+body.clean .content {
+    opacity: 0;
+    visibility: hidden;
+}
+
+body.clean canvas {
+    touch-action: none;
+}

@@ -13,6 +13,7 @@
 <div id="labels"></div>
 
 <div id="status">SOLAR SYSTEM ONLINE · 8 PLANETS</div>
+<div id="hint">DRAG ANY PLANET INTO THE BLACK HOLE · "HIDE DETAILS" (OR PRESS H) FOR FULL VIEW</div>
 
 <div class="content">
 
@@ -62,6 +63,8 @@
     <button id="pause">Pause Universe</button>
     <button id="speed">Speed: 1x</button>
     <button id="labelsBtn">Labels: On</button>
+    <button id="cleanBtn">Hide Details</button>
+    <button id="restore">Restore Planets</button>
     <select id="focus" aria-label="Focus on a body"></select>
 </div>
 
@@ -372,7 +375,7 @@ scene.add(milkyWay);
    LIGHTING
    ========================================================= */
 
-scene.add(new THREE.AmbientLight(0x223355, 0.35));
+scene.add(new THREE.AmbientLight(0x4a5a99, 1.1));
 
 const sunLight = new THREE.PointLight(0xfff0dd, 3.5, 0, 0);
 scene.add(sunLight);
@@ -476,6 +479,13 @@ planetDefs.forEach((def, i) => {
     );
     tiltGroup.add(mesh);
 
+    // Invisible, larger sphere so planets are easy to grab
+    const hit = new THREE.Mesh(
+        new THREE.SphereGeometry(Math.max(def.size * 1.7, 1.0), 12, 12),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    group.add(hit);
+
     // Earth clouds
     if (def.clouds) {
         const clouds = new THREE.Mesh(
@@ -555,7 +565,11 @@ planetDefs.forEach((def, i) => {
     const label = addLabel(def.name, () => setFocus(i));
     addFocusOption(i, def.name);
 
-    planets.push({ def, pivot, group, mesh, moonPivot, speed, label });
+    planets.push({
+        def, pivot, group, mesh, moonPivot, speed, label, hit, orbit,
+        state: "orbit",           // orbit | drag | return | swallow | gone
+        t: 0, startR: 0, startA: 0, startY: 0
+    });
 });
 
 const sunLabel = addLabel("Sun", () => setFocus(-1));
@@ -585,6 +599,188 @@ const belt = new THREE.Points(beltGeo, new THREE.PointsMaterial({
     depthWrite: false
 }));
 scene.add(belt);
+
+/* =========================================================
+   BLACK HOLE  (drag planets into it!)
+   ========================================================= */
+
+const BH_RADIUS = 2.2;
+const BH_ORBIT = 56;          // distance from the Sun
+const CAPTURE_RADIUS = 7;     // planet is swallowed inside this distance
+
+const bhPos = new THREE.Vector3();
+let bhAngle = 2.4;
+let bhFlash = 0;
+let bhHunger = 0;
+let hungerTarget = 0;
+
+const blackHole = new THREE.Group();
+scene.add(blackHole);
+
+// Event horizon
+blackHole.add(new THREE.Mesh(
+    new THREE.SphereGeometry(BH_RADIUS, 48, 48),
+    new THREE.MeshBasicMaterial({ color: 0x000000 })
+));
+
+// Bright lensing ring hugging the horizon
+function makeHaloTexture() {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(0.32, "rgba(255,230,180,0)");
+    g.addColorStop(0.35, "rgba(255,235,190,1)");
+    g.addColorStop(0.40, "rgba(255,150,60,0.55)");
+    g.addColorStop(0.60, "rgba(140,70,255,0.18)");
+    g.addColorStop(1, "rgba(80,40,200,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(canvas);
+}
+
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: makeHaloTexture(),
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false
+}));
+halo.scale.setScalar(BH_RADIUS * 6);
+blackHole.add(halo);
+
+// Swirling accretion disk (animated in a shader)
+const diskGroup = new THREE.Group();
+diskGroup.rotation.x = 0.38;
+diskGroup.rotation.z = 0.12;
+blackHole.add(diskGroup);
+
+const diskMat = new THREE.ShaderMaterial({
+    uniforms: {
+        uTime: { value: 0 },
+        uInner: { value: BH_RADIUS * 1.45 },
+        uOuter: { value: BH_RADIUS * 4.3 }
+    },
+    vertexShader: `
+        varying vec2 vP;
+        void main() {
+            vP = position.xy;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+    fragmentShader: `
+        uniform float uTime;
+        uniform float uInner;
+        uniform float uOuter;
+        varying vec2 vP;
+
+        void main() {
+            float r = length(vP);
+            float t = clamp((r - uInner) / (uOuter - uInner), 0.0, 1.0);
+            float ang = atan(vP.y, vP.x);
+
+            float swirl = ang + uTime * 1.8 / (t * 2.0 + 0.3);
+            float streak = 0.5 + 0.5 * sin(swirl * 5.0 + t * 24.0);
+            streak *= 0.6 + 0.4 * sin(swirl * 13.0 - t * 40.0);
+
+            float inten = pow(1.0 - t, 1.6) * (0.35 + 0.9 * streak);
+            inten *= 1.0 + 0.5 * sin(ang + 1.2);
+
+            vec3 hot  = vec3(1.0, 0.93, 0.75);
+            vec3 mid  = vec3(1.0, 0.45, 0.10);
+            vec3 cold = vec3(0.45, 0.20, 0.90);
+            vec3 col = mix(hot, mid, smoothstep(0.0, 0.35, t));
+            col = mix(col, cold, smoothstep(0.35, 1.0, t));
+
+            float a = inten * smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.8, 1.0, t));
+            gl_FragColor = vec4(col * 1.4, a);
+        }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+});
+
+const diskMesh = new THREE.Mesh(
+    new THREE.RingGeometry(BH_RADIUS * 1.45, BH_RADIUS * 4.3, 160, 1),
+    diskMat
+);
+diskMesh.rotation.x = -Math.PI / 2;
+diskGroup.add(diskMesh);
+
+// Matter spiralling in
+const PN = 1400;
+const pr = new Float32Array(PN);
+const pa = new Float32Array(PN);
+const py = new Float32Array(PN);
+const ppos = new Float32Array(PN * 3);
+const pcol = new Float32Array(PN * 3);
+const cA = new THREE.Color(0xff8a30);
+const cB = new THREE.Color(0x9a6bff);
+const cTmp = new THREE.Color();
+
+function spawnParticle(i, initial) {
+    pr[i] = BH_RADIUS * (initial ? 1.5 + Math.random() * 3.0 : 4.0 + Math.random() * 0.6);
+    pa[i] = Math.random() * Math.PI * 2;
+    py[i] = (Math.random() - 0.5) * 0.5;
+    cTmp.copy(cA).lerp(cB, Math.random());
+    pcol[i * 3] = cTmp.r;
+    pcol[i * 3 + 1] = cTmp.g;
+    pcol[i * 3 + 2] = cTmp.b;
+}
+for (let i = 0; i < PN; i++) spawnParticle(i, true);
+
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute("position", new THREE.BufferAttribute(ppos, 3));
+pGeo.setAttribute("color", new THREE.BufferAttribute(pcol, 3));
+
+diskGroup.add(new THREE.Points(pGeo, new THREE.PointsMaterial({
+    size: 0.1,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+})));
+
+const bhLabel = addLabel("Black Hole", () => setFocus(-3));
+addFocusOption(-3, "Black Hole");
+
+function updateBlackHole(dt, sim, t) {
+
+    bhAngle += sim * 0.012;
+    bhPos.set(Math.cos(bhAngle) * BH_ORBIT, 0, Math.sin(bhAngle) * BH_ORBIT);
+    blackHole.position.copy(bhPos);
+
+    diskMat.uniforms.uTime.value += sim;
+
+    bhFlash = Math.max(0, bhFlash - dt * 0.8);
+    bhHunger += (hungerTarget - bhHunger) * Math.min(1, dt * 5);
+    hungerTarget = 0;
+
+    const pulse = 1 + Math.sin(t * 2) * 0.03 + bhHunger * 0.25 + bhFlash * 0.7;
+    halo.scale.setScalar(BH_RADIUS * 6 * pulse);
+
+    const outer = BH_RADIUS * 4.3;
+    for (let i = 0; i < PN; i++) {
+        let r = pr[i];
+        pa[i] += 2.4 * Math.pow(BH_RADIUS * 2 / r, 1.5) * sim;
+        r -= (0.15 + 0.9 * Math.pow(BH_RADIUS * 1.5 / r, 2)) * sim;
+
+        if (r < BH_RADIUS * 1.2) {
+            spawnParticle(i, false);
+            r = pr[i];
+        } else {
+            pr[i] = r;
+        }
+
+        ppos[i * 3] = Math.cos(pa[i]) * r;
+        ppos[i * 3 + 1] = py[i] * (r / outer);
+        ppos[i * 3 + 2] = Math.sin(pa[i]) * r;
+    }
+    pGeo.attributes.position.needsUpdate = true;
+    pGeo.attributes.color.needsUpdate = true;
+}
 
 /* =========================================================
    SUPERNOVA
@@ -679,53 +875,266 @@ document.getElementById("explode").addEventListener("click", supernova);
    CAMERA CONTROLS (drag to rotate, wheel to zoom)
    ========================================================= */
 
-const DEFAULT_ZOOM = 75;
 const DEFAULT_TILT = 0.45;
+const defaultZoom = () => (window.innerWidth / window.innerHeight < 1 ? 150 : 95);
 
 let dragging = false;
 let previousX = 0, previousY = 0;
 
 let rotationY = 0;
 let rotationX = DEFAULT_TILT;
-let zoom = DEFAULT_ZOOM;
-let zoomTarget = DEFAULT_ZOOM;
+let zoom = defaultZoom();
+let zoomTarget = zoom;
 
-let focusIndex = -2;                // -2 = whole system, -1 = Sun, 0..7 = planets
+let focusIndex = -2;                // -2 = whole system, -1 = Sun, -3 = black hole, 0..7 = planets
 const camTarget = new THREE.Vector3();
 const tmp = new THREE.Vector3();
 
+/* ---------- Grabbing planets ---------- */
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);   // the orbital plane
+const hitPoint = new THREE.Vector3();
+const holdOffset = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
+const orbitTarget = new THREE.Vector3();
+const pointers = new Map();
+const statusEl = document.getElementById("status");
+let pinchDist = 0;
+let held = null;
+
+function setRay(e) {
+    ndc.set(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+    );
+    raycaster.setFromCamera(ndc, camera);
+}
+
+function pickPlanet(e) {
+    setRay(e);
+    const targets = planets
+        .filter(p => p.state === "orbit" || p.state === "return")
+        .map(p => p.hit);
+    const hits = raycaster.intersectObjects(targets, false);
+    return hits.length ? planets.find(p => p.hit === hits[0].object) : null;
+}
+
+function updateStatus() {
+    const alive = planets.filter(p => p.state !== "swallow" && p.state !== "gone").length;
+    statusEl.textContent =
+        alive === planets.length ? "SOLAR SYSTEM ONLINE · 8 PLANETS"
+        : alive === 0 ? "ALL PLANETS CONSUMED BY THE BLACK HOLE"
+        : "SOLAR SYSTEM · " + alive + " PLANETS · " + (planets.length - alive) + " SWALLOWED";
+}
+
+function grab(p, e) {
+    if (focusIndex !== -2) setFocus(-2);
+
+    p.group.getWorldPosition(tmp2);
+    scene.add(p.group);               // leave the orbit pivot, keep world position
+    p.group.position.copy(tmp2);
+    p.state = "drag";
+    held = p;
+
+    setRay(e);
+    if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+        holdOffset.copy(p.group.position).sub(hitPoint);
+        holdOffset.y = 0;
+    } else {
+        holdOffset.set(0, 0, 0);
+    }
+    renderer.domElement.style.cursor = "grabbing";
+}
+
+function releaseHeld() {
+    if (held) held.state = "return";   // snaps back onto its orbit
+    held = null;
+    renderer.domElement.style.cursor = "";
+}
+
+function swallow(p) {
+    p.state = "swallow";
+    p.t = 0;
+    const rx = p.group.position.x - bhPos.x;
+    const rz = p.group.position.z - bhPos.z;
+    p.startR = Math.hypot(rx, rz);
+    p.startA = Math.atan2(rz, rx);
+    p.startY = p.group.position.y - bhPos.y;
+    p.orbit.visible = false;
+    bhFlash = 1;
+    updateStatus();
+}
+
+function restoreAll() {
+    if (held) {
+        held = null;
+        renderer.domElement.style.cursor = "";
+    }
+    planets.forEach(p => {
+        if (p.state === "orbit") return;
+        p.pivot.add(p.group);
+        p.group.position.set(p.def.a, 0, 0);
+        p.group.scale.setScalar(1);
+        p.group.visible = true;
+        p.orbit.visible = true;
+        p.state = "orbit";
+    });
+    updateStatus();
+}
+
+function updatePlanetStates(dt) {
+
+    planets.forEach(p => {
+        const a = p.def.a;
+
+        if (p.state === "orbit") {
+            p.group.rotation.y = -p.pivot.rotation.y;   // keep the axial tilt fixed in space
+            return;
+        }
+        p.group.rotation.y = 0;
+
+        if (p.state === "return") {
+            const th = p.pivot.rotation.y;
+            orbitTarget.set(Math.cos(th) * a, 0, -Math.sin(th) * a);
+            p.group.position.lerp(orbitTarget, 1 - Math.exp(-5 * dt));
+
+            if (p.group.position.distanceTo(orbitTarget) < 0.15) {
+                p.pivot.add(p.group);
+                p.group.position.set(a, 0, 0);
+                p.group.rotation.y = -p.pivot.rotation.y;
+                p.state = "orbit";
+            }
+        }
+        else if (p.state === "swallow") {
+            p.t += dt / 2.4;
+            const u = Math.min(p.t, 1);
+
+            const r = p.startR * Math.pow(1 - u, 1.7);
+            const ang = p.startA + 9 * u * u + 2 * u;
+
+            p.group.position.set(
+                bhPos.x + Math.cos(ang) * r,
+                bhPos.y + p.startY * (1 - u),
+                bhPos.z + Math.sin(ang) * r
+            );
+            p.group.scale.setScalar(Math.max(0.001, Math.pow(1 - u, 1.3)));
+
+            if (u >= 1) {
+                p.state = "gone";
+                p.group.visible = false;
+            }
+        }
+    });
+
+    // A planet being dragged: the hole gets hungrier, and captures it when close
+    if (held) {
+        const d = Math.hypot(held.group.position.x - bhPos.x, held.group.position.z - bhPos.z);
+        hungerTarget = clamp01(1 - d / 28);
+
+        if (d < CAPTURE_RADIUS) {
+            const p = held;
+            held = null;
+            renderer.domElement.style.cursor = "";
+            swallow(p);
+        }
+    }
+}
+
+/* ---------- Pointer input ---------- */
+
+function pinchNow() {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 renderer.domElement.addEventListener("pointerdown", e => {
-    dragging = true;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 2) {                      // pinch-zoom
+        if (held) releaseHeld();
+        dragging = false;
+        pinchDist = pinchNow();
+        return;
+    }
+
     previousX = e.clientX;
     previousY = e.clientY;
+
+    const p = pickPlanet(e);
+    if (p) grab(p, e);
+    else dragging = true;
 });
 
-window.addEventListener("pointerup", () => { dragging = false; });
-window.addEventListener("pointercancel", () => { dragging = false; });
+function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchDist = 0;
+    if (held) releaseHeld();
+    dragging = false;
+}
+
+window.addEventListener("pointerup", endPointer);
+window.addEventListener("pointercancel", endPointer);
 
 window.addEventListener("pointermove", e => {
-    if (!dragging) return;
 
-    rotationY -= (e.clientX - previousX) * 0.005;
-    rotationX += (e.clientY - previousY) * 0.005;
+    if (pointers.has(e.pointerId)) {
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
 
-    previousX = e.clientX;
-    previousY = e.clientY;
+    if (pointers.size === 2) {
+        const d = pinchNow();
+        if (pinchDist > 0 && d > 0) {
+            zoomTarget = Math.max(2, Math.min(300, zoomTarget * pinchDist / d));
+        }
+        pinchDist = d;
+        return;
+    }
 
-    rotationX = Math.max(-1.3, Math.min(1.3, rotationX));
+    if (held) {
+        setRay(e);
+        if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
+            held.group.position.copy(hitPoint).add(holdOffset);
+            held.group.position.y = 0;
+
+            const len = Math.hypot(held.group.position.x, held.group.position.z);
+            if (len > 140) held.group.position.multiplyScalar(140 / len);
+        }
+        return;
+    }
+
+    if (dragging) {
+        rotationY -= (e.clientX - previousX) * 0.005;
+        rotationX += (e.clientY - previousY) * 0.005;
+
+        previousX = e.clientX;
+        previousY = e.clientY;
+
+        rotationX = Math.max(-1.3, Math.min(1.3, rotationX));
+        return;
+    }
+
+    // hover: show a grab cursor over planets
+    if (e.target === renderer.domElement) {
+        renderer.domElement.style.cursor = pickPlanet(e) ? "grab" : "";
+    }
 });
 
+// Scroll wheel zooms only in full view (otherwise it scrolls your page)
 renderer.domElement.addEventListener("wheel", e => {
+    if (!document.body.classList.contains("clean")) return;
     zoomTarget *= 1 + e.deltaY * 0.001;
-    zoomTarget = Math.max(2, Math.min(220, zoomTarget));
+    zoomTarget = Math.max(2, Math.min(300, zoomTarget));
 }, { passive: true });
 
 function setFocus(i) {
     focusIndex = i;
     focusSelect.value = i;
 
-    if (i === -2) zoomTarget = DEFAULT_ZOOM;
+    if (i === -2) zoomTarget = defaultZoom();
     else if (i === -1) zoomTarget = SUN_RADIUS * 4;
+    else if (i === -3) zoomTarget = BH_RADIUS * 8;
     else zoomTarget = planets[i].def.size * 6 + 2;
 }
 
@@ -758,6 +1167,27 @@ document.getElementById("labelsBtn").onclick = function () {
     this.textContent = "Labels: " + (labelsOn ? "On" : "Off");
     labelsEl.style.display = labelsOn ? "block" : "none";
 };
+
+/* ---------- Restore planets / full view ---------- */
+
+document.getElementById("restore").onclick = restoreAll;
+
+const cleanBtn = document.getElementById("cleanBtn");
+
+function setClean(on) {
+    document.body.classList.toggle("clean", on);
+    cleanBtn.textContent = on ? "Show Details" : "Hide Details";
+    if (on) window.scrollTo(0, 0);
+}
+
+cleanBtn.onclick = () => setClean(!document.body.classList.contains("clean"));
+
+window.addEventListener("keydown", e => {
+    if (e.target.tagName === "SELECT") return;
+    if (e.key === "h" || e.key === "H") {
+        setClean(!document.body.classList.contains("clean"));
+    }
+});
 
 /* =========================================================
    LABEL PROJECTION
@@ -811,12 +1241,20 @@ function animate() {
     belt.rotation.y += sim * 0.03;
     milkyWay.rotation.y += sim * 0.002;
 
+    updatePlanetStates(delta);
+    updateBlackHole(delta, sim, t);
     updateExplosions(delta);
 
     // Camera
     if (!dragging && focusIndex === -2) rotationY += delta * 0.02;
 
+    if (focusIndex >= 0 &&
+        (planets[focusIndex].state === "gone" || planets[focusIndex].state === "swallow")) {
+        setFocus(-2);
+    }
+
     if (focusIndex >= 0) planets[focusIndex].group.getWorldPosition(tmp);
+    else if (focusIndex === -3) tmp.copy(bhPos);
     else tmp.set(0, 0, 0);
     camTarget.lerp(tmp, 0.06);
 
@@ -833,10 +1271,15 @@ function animate() {
     // Labels
     if (labelsOn) {
         planets.forEach(p => {
+            if (p.state === "swallow" || p.state === "gone") {
+                p.label.style.display = "none";
+                return;
+            }
             p.group.getWorldPosition(worldPos);
             placeLabel(p.label, worldPos, p.def.size * 1.3);
         });
         placeLabel(sunLabel, new THREE.Vector3(0, 0, 0), SUN_RADIUS * 1.2);
+        placeLabel(bhLabel, bhPos, BH_RADIUS * 2.8);
     }
 
     renderer.render(scene, camera);
