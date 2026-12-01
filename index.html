@@ -2,359 +2,586 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Biswash | Digital Universe</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Biswash | Universe</title>
 
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
 
-        body {
-            background: #000;
-            color: white;
-            font-family: monospace;
-            min-height: 100vh;
-            overflow-x: hidden;
-        }
+body {
+    background: #02030a;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow-x: hidden;
+}
 
-        /* Animated background */
-        canvas {
-            position: fixed;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-        }
+#universe {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+}
 
-        #matrix {
-            z-index: -2;
-        }
+canvas {
+    display: block;
+}
 
-        #universe {
-            z-index: -1;
-        }
+.content {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+    text-align: center;
+    padding: 12vh 20px 50px;
+}
 
-        /* Main content */
-        main {
-            position: relative;
-            z-index: 1;
-            max-width: 750px;
-            margin: auto;
-            padding: 100px 25px;
-            text-align: center;
-        }
+.content a,
+.content button {
+    pointer-events: auto;
+}
 
-        h1 {
-            font-size: clamp(45px, 9vw, 85px);
-            color: #00ff88;
-            text-shadow: 0 0 15px #00ff88,
-                         0 0 40px #00ff88;
-            letter-spacing: 8px;
-        }
+h1 {
+    font-size: clamp(45px, 8vw, 90px);
+    letter-spacing: 12px;
+    text-shadow: 0 0 25px #8c66ff;
+}
 
-        .subtitle {
-            color: #00ffcc;
-            margin: 15px 0 35px;
-            letter-spacing: 3px;
-        }
+.subtitle {
+    color: #b8a8ff;
+    margin: 15px 0 30px;
+    letter-spacing: 4px;
+    font-size: 12px;
+}
 
-        .profile {
-            width: 150px;
-            height: 150px;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 2px solid #00ff88;
-            box-shadow: 0 0 25px #00ff88;
-        }
+.profile {
+    width: 125px;
+    height: 125px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #9b83ff;
+    box-shadow: 0 0 30px #7652ff;
+}
 
-        section {
-            margin: 35px 0;
-            padding: 22px;
-            background: rgba(0, 15, 12, 0.75);
-            border: 1px solid rgba(0, 255, 136, 0.35);
-            border-radius: 10px;
-            backdrop-filter: blur(5px);
-        }
+section {
+    max-width: 600px;
+    margin: 30px auto;
+    padding: 20px;
+    background: rgba(10, 10, 30, 0.65);
+    border: 1px solid rgba(150, 120, 255, 0.35);
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+}
 
-        h2 {
-            color: #00ff88;
-            margin-bottom: 15px;
-        }
+h2 {
+    color: #b5a1ff;
+    margin-bottom: 12px;
+}
 
-        p {
-            line-height: 1.8;
-            color: #ddd;
-        }
+p {
+    line-height: 1.8;
+    color: #ddd;
+}
 
-        a {
-            color: #00ffcc;
-            text-decoration: none;
-        }
+a {
+    color: #b5a1ff;
+    text-decoration: none;
+}
 
-        a:hover {
-            color: white;
-            text-shadow: 0 0 10px #00ffcc;
-        }
+a:hover {
+    color: white;
+}
 
-        button {
-            background: transparent;
-            border: 1px solid #00ff88;
-            color: #00ff88;
-            padding: 12px 20px;
-            font-family: monospace;
-            cursor: pointer;
-            margin-top: 20px;
-        }
+.controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 95%;
+}
 
-        button:hover {
-            background: #00ff88;
-            color: black;
-        }
+button {
+    padding: 10px 16px;
+    background: rgba(20, 15, 50, 0.85);
+    color: white;
+    border: 1px solid #9476ff;
+    border-radius: 20px;
+    cursor: pointer;
+}
 
-        footer {
-            margin-top: 50px;
-            color: #777;
-            font-size: 12px;
-        }
+button:hover {
+    background: #7652ff;
+}
 
-    </style>
+#status {
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    z-index: 5;
+    color: #b5a1ff;
+    font-size: 11px;
+}
+
+footer {
+    padding: 30px;
+    color: #888;
+    font-size: 12px;
+}
+</style>
 </head>
 
 <body>
 
-    <canvas id="matrix"></canvas>
-    <canvas id="universe"></canvas>
+<div id="universe"></div>
 
-    <main>
+<div id="status">COSMIC SYSTEM ONLINE</div>
 
-        <h1>BISWASH</h1>
+<div class="content">
 
-        <p class="subtitle">
-            WELCOME TO MY DIGITAL UNIVERSE
+    <h1>BISWASH</h1>
+
+    <p class="subtitle">
+        EXPLORING THE UNIVERSE OF CODE AND MATHEMATICS
+    </p>
+
+    <img src="dada.jpeg" alt="Biswash" class="profile">
+
+    <section>
+        <h2>About Me</h2>
+        <p>
+            Hello! I am Biswash, a Computer Science graduate
+            interested in programming, mathematics,
+            artificial intelligence and technology.
         </p>
+    </section>
 
-        <img src="dada.jpeg" alt="My profile photo" class="profile">
+    <section>
+        <h2>My Work</h2>
+        <p>
+            <a href="https://drive.google.com/file/d/1b2o5klsZVG24X295n8qpHf1w7O2FfVD4/view?usp=sharing"
+               target="_blank" rel="noopener noreferrer">
+                My Dissertation
+            </a>
+        </p>
+    </section>
 
-        <section>
-            <h2>About Me</h2>
-            <p>
-                Hello! I am Biswash, a Computer Science graduate
-                interested in programming, mathematics,
-                artificial intelligence and technology.
-            </p>
-        </section>
+    <section>
+        <h2>My Interests</h2>
+        <p>
+            C++ · Python · Mathematics · Linux · AI · Physics
+        </p>
+    </section>
 
-        <section>
-            <h2>My Work</h2>
-            <p>
-                <a href="https://drive.google.com/file/d/1b2o5klsZVG24X295n8qpHf1w7O2FfVD4/view?usp=sharing"
-                   target="_blank" rel="noopener noreferrer">
-                    My Dissertation
-                </a>
-            </p>
-        </section>
+    <footer>
+        © 2026 Biswash
+    </footer>
 
-        <section>
-            <h2>My Interests</h2>
-            <p>
-                C++ · Python · Mathematics · Linux · AI · Computer Science
-            </p>
-        </section>
+</div>
 
-        <button onclick="toggleMatrix()">
-            Toggle Matrix Rain
-        </button>
+<div class="controls">
+    <button id="reset">Reset View</button>
+    <button id="explode">Supernova</button>
+    <button id="pause">Pause Universe</button>
+</div>
 
-        <footer>
-            © 2026 Biswash | Explore the universe
-        </footer>
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    }
+}
+</script>
 
-    </main>
+<script type="module">
 
-    <script>
+import * as THREE from "three";
 
-        // MATRIX RAIN
+// SCENE
 
-        const matrix = document.getElementById("matrix");
-        const ctx = matrix.getContext("2d");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02030a);
 
-        const chars = "01アイウエオカキクケコサシスセソ";
-        const fontSize = 16;
-        let drops = [];
-        let matrixEnabled = true;
+const camera = new THREE.PerspectiveCamera(
+    60,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000
+);
 
-        function resize() {
-            matrix.width = window.innerWidth;
-            matrix.height = window.innerHeight;
+camera.position.set(0, 5, 15);
 
-            universe.width = window.innerWidth;
-            universe.height = window.innerHeight;
+const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    alpha: false
+});
 
-            drops = Array.from(
-                {length: Math.ceil(matrix.width / fontSize)},
-                () => Math.random() * -100
-            );
-        }
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-        function drawMatrix() {
-            if (!matrixEnabled) return;
+document.getElementById("universe").appendChild(renderer.domElement);
 
-            ctx.fillStyle = "rgba(0, 0, 0, 0.08)";
-            ctx.fillRect(0, 0, matrix.width, matrix.height);
+// GALAXY
 
-            ctx.fillStyle = "#00ff66";
-            ctx.font = fontSize + "px monospace";
+const galaxy = new THREE.Group();
+scene.add(galaxy);
 
-            drops.forEach((y, i) => {
-                const char = chars[
-                    Math.floor(Math.random() * chars.length)
-                ];
+const starCount = 9000;
 
-                ctx.fillText(char, i * fontSize, y * fontSize);
+const starPositions = [];
+const starColors = [];
 
-                if (y * fontSize > matrix.height && Math.random() > 0.975) {
-                    drops[i] = 0;
-                }
+const colorInside = new THREE.Color(0x8b5cf6);
+const colorOutside = new THREE.Color(0x35c9ff);
 
-                drops[i]++;
-            });
-        }
+for (let i = 0; i < starCount; i++) {
 
-        setInterval(drawMatrix, 40);
+    const radius = Math.random() * 12 + 2;
+    const angle = Math.random() * Math.PI * 2;
 
-        function toggleMatrix() {
-            matrixEnabled = !matrixEnabled;
+    const spiral = angle + radius * 0.35;
 
-            if (!matrixEnabled) {
-                ctx.clearRect(0, 0, matrix.width, matrix.height);
-            }
-        }
+    const x = Math.cos(spiral) * radius;
+    const z = Math.sin(spiral) * radius;
+    const y = (Math.random() - 0.5) * 1.2;
 
+    starPositions.push(x, y, z);
 
-        // PARTICLE UNIVERSE
+    const color = colorInside.clone().lerp(
+        colorOutside,
+        Math.random()
+    );
 
-        const universe = document.getElementById("universe");
-        const uctx = universe.getContext("2d");
+    starColors.push(color.r, color.g, color.b);
+}
 
-        let particles = [];
-        let mouse = {x: -1000, y: -1000};
+const galaxyGeometry = new THREE.BufferGeometry();
 
-        function createParticles() {
-            particles = [];
+galaxyGeometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(starPositions, 3)
+);
 
-            for (let i = 0; i < 130; i++) {
-                particles.push({
-                    x: Math.random() * universe.width,
-                    y: Math.random() * universe.height,
-                    vx: (Math.random() - 0.5) * 1.5,
-                    vy: (Math.random() - 0.5) * 1.5,
-                    size: Math.random() * 2 + 1
-                });
-            }
-        }
+galaxyGeometry.setAttribute(
+    "color",
+    new THREE.Float32BufferAttribute(starColors, 3)
+);
 
-        // Follow mouse
-        window.addEventListener("mousemove", e => {
-            mouse.x = e.clientX;
-            mouse.y = e.clientY;
+const galaxyMaterial = new THREE.PointsMaterial({
+    size: 0.045,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.9,
+    sizeAttenuation: true
+});
+
+const stars = new THREE.Points(
+    galaxyGeometry,
+    galaxyMaterial
+);
+
+galaxy.add(stars);
+
+// BLACK HOLE
+
+const blackHole = new THREE.Group();
+galaxy.add(blackHole);
+
+// Event horizon
+
+const horizon = new THREE.Mesh(
+    new THREE.SphereGeometry(1.3, 64, 64),
+    new THREE.MeshBasicMaterial({ color: 0x000000 })
+);
+
+blackHole.add(horizon);
+
+// Glowing event horizon ring
+
+const glow = new THREE.Mesh(
+    new THREE.TorusGeometry(1.42, 0.12, 16, 120),
+    new THREE.MeshBasicMaterial({
+        color: 0x8b5cf6
+    })
+);
+
+glow.rotation.x = Math.PI / 2.4;
+blackHole.add(glow);
+
+// ACCRETION DISK
+
+const diskPositions = [];
+const diskColors = [];
+
+const orange = new THREE.Color(0xff6b21);
+const blue = new THREE.Color(0x6c5ce7);
+
+for (let i = 0; i < 12000; i++) {
+
+    const radius = 1.7 + Math.random() * 3.5;
+    const angle = Math.random() * Math.PI * 2;
+
+    diskPositions.push(
+        Math.cos(angle) * radius,
+        (Math.random() - 0.5) * 0.12,
+        Math.sin(angle) * radius
+    );
+
+    const color = orange.clone().lerp(
+        blue,
+        Math.random() * 0.8
+    );
+
+    diskColors.push(color.r, color.g, color.b);
+}
+
+const diskGeometry = new THREE.BufferGeometry();
+
+diskGeometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(diskPositions, 3)
+);
+
+diskGeometry.setAttribute(
+    "color",
+    new THREE.Float32BufferAttribute(diskColors, 3)
+);
+
+const diskMaterial = new THREE.PointsMaterial({
+    size: 0.065,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.9
+});
+
+const disk = new THREE.Points(
+    diskGeometry,
+    diskMaterial
+);
+
+disk.rotation.x = 0.2;
+blackHole.add(disk);
+
+// DISTANT STARS
+
+const backgroundPositions = [];
+
+for (let i = 0; i < 4000; i++) {
+
+    const x = (Math.random() - 0.5) * 200;
+    const y = (Math.random() - 0.5) * 200;
+    const z = (Math.random() - 0.5) * 200;
+
+    backgroundPositions.push(x, y, z);
+}
+
+const backgroundGeometry = new THREE.BufferGeometry();
+
+backgroundGeometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(backgroundPositions, 3)
+);
+
+const backgroundStars = new THREE.Points(
+    backgroundGeometry,
+    new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.12
+    })
+);
+
+scene.add(backgroundStars);
+
+// SUPERNOVA PARTICLES
+
+let explosions = [];
+
+function supernova() {
+
+    const positions = [];
+
+    for (let i = 0; i < 500; i++) {
+
+        const direction = new THREE.Vector3(
+            Math.random() - 0.5,
+            Math.random() - 0.5,
+            Math.random() - 0.5
+        ).normalize();
+
+        positions.push(
+            direction.x * 1.5,
+            direction.y * 1.5,
+            direction.z * 1.5
+        );
+    }
+
+    const geometry = new THREE.BufferGeometry();
+
+    geometry.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(positions, 3)
+    );
+
+    const material = new THREE.PointsMaterial({
+        color: 0xffaa44,
+        size: 0.09,
+        transparent: true
+    });
+
+    const explosion = new THREE.Points(geometry, material);
+
+    blackHole.add(explosion);
+
+    explosions.push({
+        object: explosion,
+        material: material,
+        life: 100
+    });
+}
+
+document.getElementById("explode").addEventListener(
+    "click",
+    supernova
+);
+
+// INTERACTION
+
+let dragging = false;
+let previousX = 0;
+let previousY = 0;
+
+let rotationX = 0;
+let rotationY = 0;
+
+let zoom = 15;
+
+renderer.domElement.addEventListener("pointerdown", e => {
+    dragging = true;
+    previousX = e.clientX;
+    previousY = e.clientY;
+});
+
+window.addEventListener("pointerup", () => {
+    dragging = false;
+});
+
+window.addEventListener("pointermove", e => {
+
+    if (!dragging) return;
+
+    rotationY += (e.clientX - previousX) * 0.005;
+    rotationX += (e.clientY - previousY) * 0.005;
+
+    previousX = e.clientX;
+    previousY = e.clientY;
+
+    rotationX = Math.max(-1.2, Math.min(1.2, rotationX));
+});
+
+renderer.domElement.addEventListener("wheel", e => {
+
+    zoom += e.deltaY * 0.01;
+    zoom = Math.max(5, Math.min(35, zoom));
+
+}, { passive: true });
+
+// RESET
+
+document.getElementById("reset").onclick = () => {
+
+    rotationX = 0;
+    rotationY = 0;
+    zoom = 15;
+};
+
+// PAUSE
+
+let paused = false;
+
+document.getElementById("pause").onclick = function() {
+
+    paused = !paused;
+
+    this.textContent = paused
+        ? "Resume Universe"
+        : "Pause Universe";
+};
+
+// ANIMATION
+
+const clock = new THREE.Clock();
+
+function animate() {
+
+    requestAnimationFrame(animate);
+
+    const delta = Math.min(clock.getDelta(), 0.05);
+
+    if (!paused) {
+
+        galaxy.rotation.y += delta * 0.04;
+
+        stars.rotation.y += delta * 0.015;
+
+        blackHole.rotation.y += delta * 0.12;
+
+        disk.rotation.y += delta * 0.18;
+
+        glow.rotation.z += delta * 0.25;
+
+        explosions.forEach(e => {
+
+            e.object.scale.multiplyScalar(1.025);
+            e.material.opacity = Math.max(0, e.material.opacity - delta * 0.65);
+            e.life -= delta * 60;
+
         });
 
-        // Touch support
-        window.addEventListener("touchmove", e => {
-            mouse.x = e.touches[0].clientX;
-            mouse.y = e.touches[0].clientY;
-        }, {passive: true});
+        explosions = explosions.filter(e => {
 
-        // Particle explosion on click
-        window.addEventListener("click", e => {
-            for (let i = 0; i < 25; i++) {
-                const angle = Math.random() * Math.PI * 2;
-                const speed = Math.random() * 5 + 2;
-
-                particles.push({
-                    x: e.clientX,
-                    y: e.clientY,
-                    vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed,
-                    size: Math.random() * 3 + 1,
-                    life: 100
-                });
+            if (e.life <= 0) {
+                blackHole.remove(e.object);
+                e.object.geometry.dispose();
+                e.material.dispose();
+                return false;
             }
+
+            return true;
         });
+    }
 
-        function animate() {
-            uctx.clearRect(0, 0, universe.width, universe.height);
+    camera.position.set(
+        Math.sin(rotationY) * zoom,
+        5 + rotationX * 5,
+        Math.cos(rotationY) * zoom
+    );
 
-            particles.forEach((p, i) => {
+    camera.lookAt(0, 0, 0);
 
-                // Mouse attraction
-                const dx = mouse.x - p.x;
-                const dy = mouse.y - p.y;
-                const distance = Math.sqrt(dx * dx + dy * dy);
+    renderer.render(scene, camera);
+}
 
-                if (distance < 160 && distance > 1) {
-                    p.vx += dx / distance * 0.025;
-                    p.vy += dy / distance * 0.025;
-                }
+animate();
 
-                p.x += p.vx;
-                p.y += p.vy;
+// RESIZE
 
-                p.vx *= 0.995;
-                p.vy *= 0.995;
+window.addEventListener("resize", () => {
 
-                if (p.x < 0 || p.x > universe.width) p.vx *= -1;
-                if (p.y < 0 || p.y > universe.height) p.vy *= -1;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
 
-                if (p.life !== undefined) {
-                    p.life--;
-                }
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-                uctx.beginPath();
-                uctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-                uctx.fillStyle = "#00ffcc";
-                uctx.fill();
+});
 
-                // Connect nearby particles
-                for (let j = i + 1; j < particles.length; j++) {
-                    const q = particles[j];
-
-                    const x = p.x - q.x;
-                    const y = p.y - q.y;
-                    const d = Math.sqrt(x * x + y * y);
-
-                    if (d < 120) {
-                        uctx.beginPath();
-                        uctx.moveTo(p.x, p.y);
-                        uctx.lineTo(q.x, q.y);
-
-                        uctx.strokeStyle =
-                            `rgba(0,255,150,${1 - d / 120})`;
-
-                        uctx.stroke();
-                    }
-                }
-            });
-
-            particles = particles.filter(p => p.life === undefined || p.life > 0);
-
-            requestAnimationFrame(animate);
-        }
-
-        window.addEventListener("resize", () => {
-            resize();
-            createParticles();
-        });
-
-        resize();
-        createParticles();
-        animate();
-
-    </script>
+</script>
 
 </body>
 </html>
