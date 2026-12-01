@@ -1,0 +1,171 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #02030a;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow-x: hidden;
+}
+
+#universe {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+}
+
+canvas {
+    display: block;
+}
+
+.content {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+    text-align: center;
+    padding: 12vh 20px 120px;
+}
+
+.content a,
+.content button {
+    pointer-events: auto;
+}
+
+h1 {
+    font-size: clamp(45px, 8vw, 90px);
+    letter-spacing: 12px;
+    text-shadow: 0 0 25px #8c66ff;
+}
+
+.subtitle {
+    color: #b8a8ff;
+    margin: 15px 0 30px;
+    letter-spacing: 4px;
+    font-size: 12px;
+}
+
+.profile {
+    width: 125px;
+    height: 125px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #9b83ff;
+    box-shadow: 0 0 30px #7652ff;
+}
+
+section {
+    max-width: 600px;
+    margin: 30px auto;
+    padding: 20px;
+    background: rgba(10, 10, 30, 0.38);
+    border: 1px solid rgba(150, 120, 255, 0.35);
+    border-radius: 12px;
+    backdrop-filter: blur(3px);
+}
+
+h2 {
+    color: #b5a1ff;
+    margin-bottom: 12px;
+}
+
+p {
+    line-height: 1.8;
+    color: #ddd;
+}
+
+a {
+    color: #b5a1ff;
+    text-decoration: none;
+}
+
+a:hover {
+    color: white;
+}
+
+/* ---------- Controls ---------- */
+
+.controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 95%;
+}
+
+button,
+select {
+    padding: 10px 16px;
+    background: rgba(20, 15, 50, 0.85);
+    color: white;
+    border: 1px solid #9476ff;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+button:hover,
+select:hover {
+    background: #7652ff;
+}
+
+select option {
+    background: #14102f;
+    color: white;
+}
+
+#status {
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    z-index: 5;
+    color: #b5a1ff;
+    font-size: 11px;
+    letter-spacing: 2px;
+}
+
+/* ---------- Planet labels ---------- */
+
+#labels {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 2px 8px;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: #d8ccff;
+    background: rgba(10, 8, 30, 0.55);
+    border: 1px solid rgba(150, 120, 255, 0.4);
+    border-radius: 10px;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+    will-change: transform;
+}
+
+.label:hover {
+    background: #7652ff;
+    color: white;
+}
+
+footer {
+    padding: 30px;
+    color: #888;
+    font-size: 12px;
+}
