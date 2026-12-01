@@ -1016,6 +1016,7 @@ let zoomTarget = zoom;
 
 let focusIndex = -2;                // -2 = whole system, -1 = Sun, -3 = black hole, 0..7 = planets
 const camTarget = new THREE.Vector3();
+const panOffset = new THREE.Vector3();   // how far the view has moved off its focus (from zooming at the cursor)
 const tmp = new THREE.Vector3();
 
 /* ---------- Grabbing planets ---------- */
@@ -1251,7 +1252,8 @@ window.addEventListener("pointermove", e => {
     if (pointers.size === 2) {
         const d = pinchNow();
         if (pinchDist > 0 && d > 0) {
-            zoomTarget = Math.max(2, Math.min(300, zoomTarget * pinchDist / d));
+            const [a, b] = [...pointers.values()];
+            zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinchDist / d);   // zoom toward the fingers
         }
         pinchDist = d;
         return;
@@ -1285,16 +1287,65 @@ window.addEventListener("pointermove", e => {
     }
 });
 
-// Scroll wheel zooms only in full view (otherwise it scrolls your page)
+/* ---------- Zoom toward the cursor ---------- */
+
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const zoomPoint = new THREE.Vector3();
+const focusPos = new THREE.Vector3();
+const desiredTarget = new THREE.Vector3();
+
+function focusWorld(out) {
+    if (focusIndex >= 0) planets[focusIndex].group.getWorldPosition(out);
+    else if (focusIndex === -3) out.copy(bhPos);
+    else out.set(0, 0, 0);
+    return out;
+}
+
+// Scales the whole view about the point under the cursor, so that point stays put on screen.
+function zoomAt(clientX, clientY, factor) {
+    const newZoom = Math.max(2, Math.min(300, zoomTarget * factor));
+    const f = newZoom / zoomTarget;
+    if (Math.abs(f - 1) < 1e-4) return;
+
+    const e = { clientX, clientY };
+    const body = pickBody(e);
+    setRay(e);
+
+    if (body) {
+        // cursor is on a planet / moon / asteroid -> zoom straight into it
+        zoomPoint.setFromMatrixPosition(body.group.matrixWorld);
+    } else if (raycaster.ray.intersectPlane(groundPlane, zoomPoint) &&
+               camera.position.distanceTo(zoomPoint) < zoom * 2.5) {
+        // otherwise the spot on the orbital plane under the cursor
+    } else {
+        // fallback: the point along the cursor ray at the current viewing distance
+        raycaster.ray.at(zoom, zoomPoint);
+    }
+
+    focusWorld(focusPos);
+    desiredTarget.copy(focusPos).add(panOffset);
+    desiredTarget.sub(zoomPoint).multiplyScalar(f).add(zoomPoint);
+
+    panOffset.copy(desiredTarget).sub(focusPos);
+    panOffset.clampLength(0, 220);
+    zoomTarget = newZoom;
+}
+
+// Wheel zooms in full view (or Ctrl + wheel / trackpad pinch any time);
+// otherwise the wheel just scrolls your page.
 renderer.domElement.addEventListener("wheel", e => {
-    if (!document.body.classList.contains("clean")) return;
-    zoomTarget *= 1 + e.deltaY * 0.001;
-    zoomTarget = Math.max(2, Math.min(300, zoomTarget));
-}, { passive: true });
+    const full = document.body.classList.contains("clean");
+    if (!full && !e.ctrlKey) return;
+
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    zoomAt(e.clientX, e.clientY, Math.exp(dy * (e.ctrlKey ? 0.01 : 0.0012)));
+}, { passive: false });
 
 function setFocus(i) {
     focusIndex = i;
     focusSelect.value = i;
+    panOffset.set(0, 0, 0);
 
     if (i === -2) zoomTarget = defaultZoom();
     else if (i === -1) zoomTarget = SUN_RADIUS * 4;
@@ -1424,9 +1475,8 @@ function animate() {
         setFocus(-2);
     }
 
-    if (focusIndex >= 0) planets[focusIndex].group.getWorldPosition(tmp);
-    else if (focusIndex === -3) tmp.copy(bhPos);
-    else tmp.set(0, 0, 0);
+    focusWorld(tmp);
+    tmp.add(panOffset);
     camTarget.lerp(tmp, 0.06);
 
     zoom += (zoomTarget - zoom) * 0.06;
