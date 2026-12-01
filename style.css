@@ -201,3 +201,11 @@ body.clean .content {
 body.clean canvas {
     touch-action: none;
 }
+
+.label.moon {
+    font-size: 9px;
+    padding: 1px 6px;
+    letter-spacing: 1px;
+    color: #c4b9f0;
+    border-color: rgba(150, 120, 255, 0.25);
+}

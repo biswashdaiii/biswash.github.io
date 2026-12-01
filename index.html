@@ -13,7 +13,7 @@
 <div id="labels"></div>
 
 <div id="status">SOLAR SYSTEM ONLINE · 8 PLANETS</div>
-<div id="hint">DRAG ANY PLANET INTO THE BLACK HOLE · "HIDE DETAILS" (OR PRESS H) FOR FULL VIEW</div>
+<div id="hint">DRAG PLANETS, MOONS OR ASTEROIDS INTO THE BLACK HOLE · "HIDE DETAILS" (OR PRESS H) FOR FULL VIEW</div>
 
 <div class="content">
 
@@ -431,10 +431,51 @@ const planetDefs = [
     { name: "Neptune", a: 42,   size: 1.0,  tilt: 0.5,  spin: 1.4,  tex: "neptune" }
 ];
 
+/* ---------- Moons ---------- */
+
+function moonTexture(m) {
+    return makeTexture(128, 64, (x, y, z) => {
+        const n = fbm(x * m.f + m.r * 3, y * m.f, z * m.f, 5);
+        return mix(m.c1, m.c2, n);
+    });
+}
+
+// r = orbit distance from the planet, speed = radians/sec (negative = retrograde)
+const moonDefs = {
+    Earth: [
+        { name: "Moon",      r: 1.3, size: 0.18, speed: 2.5,  f: 5, c1: [70, 70, 72],    c2: [190, 188, 180], eclip: true }
+    ],
+    Mars: [
+        { name: "Phobos",    r: 0.95, size: 0.07, speed: 5.0, f: 8, c1: [80, 70, 62],    c2: [140, 125, 110] },
+        { name: "Deimos",    r: 1.4,  size: 0.05, speed: 3.0, f: 8, c1: [95, 85, 75],    c2: [150, 135, 120] }
+    ],
+    Jupiter: [
+        { name: "Io",        r: 2.9, size: 0.17, speed: 2.6, f: 4, c1: [220, 190, 70],   c2: [235, 120, 40] },
+        { name: "Europa",    r: 3.5, size: 0.15, speed: 2.0, f: 6, c1: [215, 205, 185],  c2: [160, 120, 90] },
+        { name: "Ganymede",  r: 4.2, size: 0.25, speed: 1.5, f: 5, c1: [90, 82, 75],     c2: [175, 165, 150] },
+        { name: "Callisto",  r: 5.0, size: 0.22, speed: 1.1, f: 7, c1: [50, 46, 42],     c2: [120, 110, 100] }
+    ],
+    Saturn: [
+        { name: "Rhea",      r: 4.6, size: 0.13, speed: 1.2, f: 6, c1: [170, 170, 172],  c2: [235, 235, 235] },
+        { name: "Titan",     r: 5.6, size: 0.28, speed: 0.9, f: 2, c1: [200, 140, 50],   c2: [225, 170, 80] }
+    ],
+    Uranus: [
+        { name: "Miranda",   r: 1.8, size: 0.09, speed: 2.2, f: 6, c1: [110, 115, 120],  c2: [190, 195, 200] },
+        { name: "Titania",   r: 2.4, size: 0.14, speed: 1.5, f: 5, c1: [100, 95, 95],    c2: [170, 160, 155] },
+        { name: "Oberon",    r: 3.0, size: 0.13, speed: 1.1, f: 5, c1: [85, 80, 80],     c2: [150, 140, 135] }
+    ],
+    Neptune: [
+        { name: "Triton",    r: 2.5, size: 0.17, speed: -1.4, f: 4, c1: [215, 190, 185], c2: [240, 225, 225] }
+    ]
+};
+
 const labelsEl = document.getElementById("labels");
 const focusSelect = document.getElementById("focus");
 
 const planets = [];
+const moons = [];
+const asteroids = [];
+const bodies = [];       // everything you can drag: planets + moons + asteroids
 
 function addLabel(name, onClick) {
     const el = document.createElement("div");
@@ -479,13 +520,6 @@ planetDefs.forEach((def, i) => {
     );
     tiltGroup.add(mesh);
 
-    // Invisible, larger sphere so planets are easy to grab
-    const hit = new THREE.Mesh(
-        new THREE.SphereGeometry(Math.max(def.size * 1.7, 1.0), 12, 12),
-        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-    );
-    group.add(hit);
-
     // Earth clouds
     if (def.clouds) {
         const clouds = new THREE.Mesh(
@@ -529,20 +563,6 @@ planetDefs.forEach((def, i) => {
         tiltGroup.add(ring);
     }
 
-    // Earth's Moon
-    let moonPivot = null;
-    if (def.moon) {
-        moonPivot = new THREE.Group();
-        group.add(moonPivot);
-
-        const moon = new THREE.Mesh(
-            new THREE.SphereGeometry(0.18, 24, 24),
-            new THREE.MeshStandardMaterial({ map: textures.moon(), roughness: 1 })
-        );
-        moon.position.x = 1.3;
-        moonPivot.add(moon);
-    }
-
     // Orbit line
     const pts = [];
     for (let k = 0; k <= 256; k++) {
@@ -565,10 +585,61 @@ planetDefs.forEach((def, i) => {
     const label = addLabel(def.name, () => setFocus(i));
     addFocusOption(i, def.name);
 
-    planets.push({
-        def, pivot, group, mesh, moonPivot, speed, label, hit, orbit,
+    const entry = {
+        kind: "planet", def, pivot, group, mesh, speed, label, orbit,
+        parent: pivot,
+        home: new THREE.Vector3(def.a, 0, 0),
+        baseScale: new THREE.Vector3(1, 1, 1),
+        size: def.size,
+        swallowTime: 2.4,
         state: "orbit",           // orbit | drag | return | swallow | gone
         t: 0, startR: 0, startA: 0, startY: 0
+    };
+    planets.push(entry);
+    bodies.push(entry);
+
+    // Moons (equatorial plane of the planet; Earth's Moon follows the ecliptic)
+    (moonDefs[def.name] || []).forEach(m => {
+        const container = m.eclip ? group : tiltGroup;
+
+        const mp = new THREE.Group();
+        mp.rotation.y = Math.random() * Math.PI * 2;
+        container.add(mp);
+
+        const moonMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(m.size, 24, 24),
+            new THREE.MeshStandardMaterial({ map: moonTexture(m), roughness: 1 })
+        );
+        moonMesh.position.set(m.r, 0, 0);
+        mp.add(moonMesh);
+
+        // faint orbit ring
+        const mpts = [];
+        for (let k = 0; k <= 64; k++) {
+            const a = (k / 64) * Math.PI * 2;
+            mpts.push(new THREE.Vector3(Math.cos(a) * m.r, 0, Math.sin(a) * m.r));
+        }
+        const mLine = new THREE.LineLoop(
+            new THREE.BufferGeometry().setFromPoints(mpts),
+            new THREE.LineBasicMaterial({ color: 0x9a8cff, transparent: true, opacity: 0.14 })
+        );
+        container.add(mLine);
+
+        const mLabel = addLabel(m.name, () => setFocus(i));
+        mLabel.classList.add("moon");
+        mLabel.style.display = "none";
+
+        const moonBody = {
+            kind: "moon", name: m.name, planet: entry,
+            group: moonMesh, pivot: mp, parent: mp,
+            home: new THREE.Vector3(m.r, 0, 0),
+            speed: m.speed, orbit: mLine, label: mLabel,
+            baseScale: new THREE.Vector3(1, 1, 1),
+            size: m.size, swallowTime: 1.5,
+            state: "orbit", t: 0, startR: 0, startA: 0, startY: 0
+        };
+        moons.push(moonBody);
+        bodies.push(moonBody);
     });
 });
 
@@ -599,6 +670,63 @@ const belt = new THREE.Points(beltGeo, new THREE.PointsMaterial({
     depthWrite: false
 }));
 scene.add(belt);
+
+/* ---------- Individual asteroids you can grab ---------- */
+
+const asteroidGeos = [];
+for (let k = 0; k < 4; k++) {
+    const g = new THREE.IcosahedronGeometry(1, 1);
+    const pos = g.attributes.position;
+    const v = new THREE.Vector3();
+    for (let q = 0; q < pos.count; q++) {
+        v.fromBufferAttribute(pos, q);
+        // same position -> same displacement, so the rock has no cracks
+        v.multiplyScalar(0.7 + 0.55 * noise3(v.x * 1.6 + k * 11, v.y * 1.6, v.z * 1.6));
+        pos.setXYZ(q, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    asteroidGeos.push(g);
+}
+
+const asteroidMats = [0x8a8378, 0x6b645a, 0x9a8f80, 0x5d5750].map(c =>
+    new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true })
+);
+
+for (let k = 0; k < 320; k++) {
+    const r = 16.6 + Math.random() * 4.0;
+
+    const ap = new THREE.Group();
+    ap.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(ap);
+
+    const rock = new THREE.Mesh(
+        asteroidGeos[k % 4],
+        asteroidMats[Math.floor(Math.random() * 4)]
+    );
+    const s = 0.07 + Math.pow(Math.random(), 3) * 0.28;
+    rock.scale.set(
+        s * (0.8 + Math.random() * 0.6),
+        s * (0.6 + Math.random() * 0.5),
+        s * (0.8 + Math.random() * 0.6)
+    );
+    const y = (Math.random() - 0.5) * 0.7;
+    rock.position.set(r, y, 0);
+    ap.add(rock);
+
+    const body = {
+        kind: "asteroid", group: rock, pivot: ap, parent: ap,
+        home: new THREE.Vector3(r, y, 0),
+        speed: 0.5 * Math.pow(6.5 / r, 1.5),
+        spinX: (Math.random() - 0.5) * 2,
+        spinY: (Math.random() - 0.5) * 2,
+        baseScale: rock.scale.clone(),
+        size: s * 1.2,
+        swallowTime: 1.5,
+        state: "orbit", t: 0, startR: 0, startA: 0, startY: 0
+    };
+    asteroids.push(body);
+    bodies.push(body);
+}
 
 /* =========================================================
    BLACK HOLE  (drag planets into it!)
@@ -912,21 +1040,60 @@ function setRay(e) {
     raycaster.setFromCamera(ndc, camera);
 }
 
-function pickPlanet(e) {
-    setRay(e);
-    const targets = planets
-        .filter(p => p.state === "orbit" || p.state === "return")
-        .map(p => p.hit);
-    const hits = raycaster.intersectObjects(targets, false);
-    return hits.length ? planets.find(p => p.hit === hits[0].object) : null;
+const projV = new THREE.Vector3();
+
+function canGrab(b) {
+    if (b.state !== "orbit" && b.state !== "return") return false;
+    if (b.kind === "moon" && b.planet.state !== "orbit") return false;
+    return true;
+}
+
+// Picks the body closest to the pointer on screen. Using screen distance (instead of
+// ray hits) means even tiny asteroids are easy to grab from far away.
+function pickBody(e) {
+    const f = (window.innerHeight / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    let best = null;
+    let bestScore = 1;
+
+    for (const b of bodies) {
+        if (!canGrab(b)) continue;
+
+        projV.setFromMatrixPosition(b.group.matrixWorld);
+        const dist = projV.distanceTo(camera.position);
+        projV.project(camera);
+        if (projV.z > 1) continue;
+
+        const sx = (projV.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-projV.y * 0.5 + 0.5) * window.innerHeight;
+        const radiusPx = (b.size / dist) * f;
+        const reach = Math.max(14, radiusPx + 8);
+        const score = Math.hypot(sx - e.clientX, sy - e.clientY) / reach;
+
+        if (score < bestScore) {
+            bestScore = score;
+            best = b;
+        }
+    }
+    return best;
 }
 
 function updateStatus() {
-    const alive = planets.filter(p => p.state !== "swallow" && p.state !== "gone").length;
-    statusEl.textContent =
+    const isGone = b => b.state === "swallow" || b.state === "gone";
+    const alive = planets.filter(p => !isGone(p)).length;
+
+    let text =
         alive === planets.length ? "SOLAR SYSTEM ONLINE · 8 PLANETS"
         : alive === 0 ? "ALL PLANETS CONSUMED BY THE BLACK HOLE"
         : "SOLAR SYSTEM · " + alive + " PLANETS · " + (planets.length - alive) + " SWALLOWED";
+
+    const ast = asteroids.filter(isGone).length;
+    const mo = moons.filter(isGone).length;
+    const extra = [];
+    if (ast) extra.push(ast + (ast === 1 ? " ASTEROID" : " ASTEROIDS"));
+    if (mo) extra.push(mo + (mo === 1 ? " MOON" : " MOONS"));
+    if (extra.length) text += " · " + extra.join(" + ") + " SWALLOWED";
+
+    statusEl.textContent = text;
 }
 
 function grab(p, e) {
@@ -935,6 +1102,7 @@ function grab(p, e) {
     p.group.getWorldPosition(tmp2);
     scene.add(p.group);               // leave the orbit pivot, keep world position
     p.group.position.copy(tmp2);
+    dragPlane.constant = -tmp2.y;     // drag within the plane the body is currently in
     p.state = "drag";
     held = p;
 
@@ -962,7 +1130,7 @@ function swallow(p) {
     p.startR = Math.hypot(rx, rz);
     p.startA = Math.atan2(rz, rx);
     p.startY = p.group.position.y - bhPos.y;
-    p.orbit.visible = false;
+    if (p.orbit) p.orbit.visible = false;
     bhFlash = 1;
     updateStatus();
 }
@@ -972,13 +1140,13 @@ function restoreAll() {
         held = null;
         renderer.domElement.style.cursor = "";
     }
-    planets.forEach(p => {
+    bodies.forEach(p => {
         if (p.state === "orbit") return;
-        p.pivot.add(p.group);
-        p.group.position.set(p.def.a, 0, 0);
-        p.group.scale.setScalar(1);
+        p.parent.add(p.group);
+        p.group.position.copy(p.home);
+        p.group.scale.copy(p.baseScale);
         p.group.visible = true;
-        p.orbit.visible = true;
+        if (p.orbit) p.orbit.visible = true;
         p.state = "orbit";
     });
     updateStatus();
@@ -986,29 +1154,26 @@ function restoreAll() {
 
 function updatePlanetStates(dt) {
 
-    planets.forEach(p => {
-        const a = p.def.a;
-
-        if (p.state === "orbit") {
-            p.group.rotation.y = -p.pivot.rotation.y;   // keep the axial tilt fixed in space
-            return;
+    bodies.forEach(p => {
+        if (p.kind === "planet") {
+            // keep the axial tilt fixed in space while orbiting
+            p.group.rotation.y = p.state === "orbit" ? -p.pivot.rotation.y : 0;
         }
-        p.group.rotation.y = 0;
+        if (p.state === "orbit") return;
 
         if (p.state === "return") {
-            const th = p.pivot.rotation.y;
-            orbitTarget.set(Math.cos(th) * a, 0, -Math.sin(th) * a);
+            orbitTarget.copy(p.home);
+            p.parent.localToWorld(orbitTarget);
             p.group.position.lerp(orbitTarget, 1 - Math.exp(-5 * dt));
 
-            if (p.group.position.distanceTo(orbitTarget) < 0.15) {
-                p.pivot.add(p.group);
-                p.group.position.set(a, 0, 0);
-                p.group.rotation.y = -p.pivot.rotation.y;
+            if (p.group.position.distanceTo(orbitTarget) < (p.kind === "planet" ? 0.15 : 0.05)) {
+                p.parent.add(p.group);
+                p.group.position.copy(p.home);
                 p.state = "orbit";
             }
         }
         else if (p.state === "swallow") {
-            p.t += dt / 2.4;
+            p.t += dt / p.swallowTime;
             const u = Math.min(p.t, 1);
 
             const r = p.startR * Math.pow(1 - u, 1.7);
@@ -1019,7 +1184,7 @@ function updatePlanetStates(dt) {
                 bhPos.y + p.startY * (1 - u),
                 bhPos.z + Math.sin(ang) * r
             );
-            p.group.scale.setScalar(Math.max(0.001, Math.pow(1 - u, 1.3)));
+            p.group.scale.copy(p.baseScale).multiplyScalar(Math.max(0.001, Math.pow(1 - u, 1.3)));
 
             if (u >= 1) {
                 p.state = "gone";
@@ -1062,7 +1227,7 @@ renderer.domElement.addEventListener("pointerdown", e => {
     previousX = e.clientX;
     previousY = e.clientY;
 
-    const p = pickPlanet(e);
+    const p = pickBody(e);
     if (p) grab(p, e);
     else dragging = true;
 });
@@ -1096,7 +1261,6 @@ window.addEventListener("pointermove", e => {
         setRay(e);
         if (raycaster.ray.intersectPlane(dragPlane, hitPoint)) {
             held.group.position.copy(hitPoint).add(holdOffset);
-            held.group.position.y = 0;
 
             const len = Math.hypot(held.group.position.x, held.group.position.z);
             if (len > 140) held.group.position.multiplyScalar(140 / len);
@@ -1117,7 +1281,7 @@ window.addEventListener("pointermove", e => {
 
     // hover: show a grab cursor over planets
     if (e.target === renderer.domElement) {
-        renderer.domElement.style.cursor = pickPlanet(e) ? "grab" : "";
+        renderer.domElement.style.cursor = pickBody(e) ? "grab" : "";
     }
 });
 
@@ -1235,10 +1399,17 @@ function animate() {
         p.pivot.rotation.y += sim * p.speed;
         p.mesh.rotation.y += sim * p.def.spin * 0.4;
         if (p.def._clouds) p.def._clouds.rotation.y += sim * 0.05;
-        if (p.moonPivot) p.moonPivot.rotation.y += sim * 2.5;
     });
 
-    belt.rotation.y += sim * 0.03;
+    moons.forEach(m => { m.pivot.rotation.y += sim * m.speed; });
+
+    asteroids.forEach(a => {
+        a.pivot.rotation.y += sim * a.speed;
+        a.group.rotation.x += sim * a.spinX;
+        a.group.rotation.y += sim * a.spinY;
+    });
+
+    belt.rotation.y += sim * 0.1;
     milkyWay.rotation.y += sim * 0.002;
 
     updatePlanetStates(delta);
@@ -1280,6 +1451,20 @@ function animate() {
         });
         placeLabel(sunLabel, new THREE.Vector3(0, 0, 0), SUN_RADIUS * 1.2);
         placeLabel(bhLabel, bhPos, BH_RADIUS * 2.8);
+
+        // Moon names appear only when the camera is close enough to see them
+        moons.forEach(m => {
+            const ps = m.planet.state;
+            const hidden = m.state === "swallow" || m.state === "gone" ||
+                           ps === "swallow" || ps === "gone";
+            worldPos.setFromMatrixPosition(m.group.matrixWorld);
+
+            if (hidden || camera.position.distanceTo(worldPos) > 22) {
+                m.label.style.display = "none";
+                return;
+            }
+            placeLabel(m.label, worldPos, m.size * 1.6 + 0.1);
+        });
     }
 
     renderer.render(scene, camera);
